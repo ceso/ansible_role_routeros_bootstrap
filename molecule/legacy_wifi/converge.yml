@@ -1,0 +1,47 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/legacy_wifi/converge.yml
+
+# * The architecture of the test router has no Wi-Fi package, so the test sets the
+# * architecture, and the package counts as installed: nothing is downloaded or uploaded
+- name: Converge
+  hosts: routeros
+  gather_facts: false
+  tasks:
+    - name: converge | Refuse a device that only has the legacy package
+      block:
+        - name: converge | Choose the package of a legacy device with the legacy stack off
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: wifi_firmware.yml
+          vars:
+            routeros_bootstrap_localoob_ip: "127.0.0.1"
+            __routeros_bootstrap_wifi_architecture: "mipsbe"
+            routeros_bootstrap_configure_legacy_wifi: false
+
+        - name: converge | Fail when the device was accepted
+          ansible.builtin.fail:
+            msg: The device was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] is search("No usable wifi package for architecture 'mipsbe'")
+
+    - name: converge | Choose the package with the legacy Wi-Fi stack off
+      ansible.builtin.include_role:
+        name: ansible_role_routeros_bootstrap
+        tasks_from: wifi_firmware.yml
+      vars:
+        routeros_bootstrap_localoob_ip: "127.0.0.1"
+        __routeros_bootstrap_wifi_architecture: "arm"
+        __routeros_bootstrap_wifi_installed_names:
+          - "wifi-qcom-ac"
+        routeros_bootstrap_configure_legacy_wifi: false
+
+    - name: converge | Check the new package is chosen
+      ansible.builtin.assert:
+        that:
+          - __routeros_bootstrap_wifi_package == 'wifi-qcom-ac'
+          - "'wireless' not in __routeros_bootstrap_wifi_accepted"
+
+# eof

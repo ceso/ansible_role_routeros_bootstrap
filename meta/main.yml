@@ -1,0 +1,19 @@
+---
+# roles/ansible_role_routeros_bootstrap/meta/main.yml
+
+galaxy_info:
+  author: ceso
+  description: Bootstrap for RouterOS devices
+  license: MIT
+
+  min_ansible_version: "2.16"
+
+  galaxy_tags:
+    - routeros
+    - mikrotik
+    - bootstrap
+    - networking
+
+dependencies: []
+
+# eof

@@ -1,0 +1,70 @@
+---
+# roles/ansible_role_routeros_bootstrap/vars/main.yml
+
+# Factory settings
+__routeros_bootstrap_default_admin: "admin"
+__routeros_bootstrap_default_ip: "192.168.88.1"
+
+# Files
+__routeros_bootstrap_script_filename: "{{ inventory_hostname }}{{ routeros_bootstrap_script_suffix }}"
+__routeros_bootstrap_wifi_filename: "{{ inventory_hostname }}_wifi.npk"
+
+# Admin interfaces
+__routeros_bootstrap_admin_iface_list: "MGMT"
+__routeros_bootstrap_admin_interfaces:
+  mgmt:
+    bridge_name: "BR_MGMT"
+    comment: "Isolated physical management"
+    nic_name: "{{ routeros_bootstrap_mgmt_nic_name }}"
+    ip: "{{ routeros_bootstrap_mgmt_ip }}"
+    netmask: "{{ routeros_bootstrap_mgmt_netmask }}"
+  localoob:
+    bridge_name: "BR_LOCALOOB"
+    comment: "Local Out-of-Band break-glass access"
+    nic_name: "{{ routeros_bootstrap_localoob_nic_name }}"
+    ip: "{{ routeros_bootstrap_localoob_ip }}"
+    netmask: "/30"
+    allowed_mac_addrs: "{{ routeros_bootstrap_localoob_allowed_mac_addrs }}"
+
+# Service access
+# * Services are reachable from the bastion host and the LocalOOB admin machine
+__routeros_bootstrap_service_allowed_addresses: "{{ routeros_bootstrap_bastion_host_ip }}/32,{{ routeros_bootstrap_localoob_admin_ip }}/32"
+
+# MGMT announcements
+# * Destination of the CDP neighbor discovery announcements
+__routeros_bootstrap_cdp_mac_addr: "01:00:0C:CC:CC:CC"
+
+# Algorithms
+__routeros_bootstrap_crts_key_size: "prime256v1"
+__routeros_bootstrap_ssh_host_key_type: "ed25519"
+__routeros_bootstrap_ssh_host_key_size: 8192
+__routeros_bootstrap_ssh_ciphers: "aes-gcm"
+__routeros_bootstrap_tls_version: "only-1.2"
+
+# Password policy
+__routeros_bootstrap_min_password_length: 16
+__routeros_bootstrap_min_password_categories: 4
+
+# Certificates
+__routeros_bootstrap_ca_crt:
+  name: "selfCA"
+__routeros_bootstrap_crt:
+  name: "selfCRT"
+
+# Wifi driver packages
+# * Per RouterOS architecture and stack; an architecture without "new" only supports the legacy stack
+__routeros_bootstrap_wifi_packages:
+  arm64: {new: wifi-qcom, legacy: wireless}
+  arm: {new: wifi-qcom-ac, legacy: wireless}
+  mipsbe: {legacy: wireless}
+  smips: {legacy: wireless}
+
+# Wifi package of the device
+# * Built from what tasks/wifi_firmware.yml reads from the device and the package it chooses
+__routeros_bootstrap_wifi_architecture: "{{ __routeros_bootstrap_wifi_resource['msg'][0]['architecture-name'] }}"
+__routeros_bootstrap_wifi_version: "{{ __routeros_bootstrap_wifi_resource['msg'][0]['version'] | split(' ') | first }}"
+__routeros_bootstrap_wifi_npk: "{{ __routeros_bootstrap_wifi_package }}-{{ __routeros_bootstrap_wifi_version }}-{{ __routeros_bootstrap_wifi_architecture }}.npk"
+__routeros_bootstrap_wifi_url: "https://download.mikrotik.com/routeros/{{ __routeros_bootstrap_wifi_version }}/{{ __routeros_bootstrap_wifi_npk }}"
+__routeros_bootstrap_wifi_installed_names: "{{ __routeros_bootstrap_wifi_installed['msg'] | map(attribute='name') | list }}"
+
+# eof

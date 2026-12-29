@@ -1,0 +1,13 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/default/destroy.yml
+
+- name: Destroy
+  hosts: routeros
+  gather_facts: false
+  tasks:
+    - name: destroy | Remove RouterOS
+      containers.podman.podman_container:
+        name: molecule_routeros
+        state: absent
+
+# eof

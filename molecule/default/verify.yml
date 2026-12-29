@@ -1,0 +1,274 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/default/verify.yml
+
+- name: Verify
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api_mgmt }}"
+  vars:
+    allowed_addresses: "198.51.100.1/32,203.0.113.2/32"
+  tasks:
+    # Users
+    - name: verify | Read users
+      community.routeros.api_info:
+        path: user
+        hide_defaults: false
+      register: __molecule_users_result
+
+    - name: verify | Check the factory admin is gone and the service user is limited to its addresses
+      ansible.builtin.assert:
+        that:
+          - __molecule_users_result['result'] | map(attribute='name') == ['molecule_admin', 'molecule_automation']
+          - __molecule_users_result['result'] | map(attribute='group') == ['full', 'molecule_automation']
+          - __molecule_users_result['result'] | map(attribute='address') == ['', allowed_addresses]
+
+    - name: verify | Read user groups
+      community.routeros.api_info:
+        path: user group
+        hide_defaults: false
+      register: __molecule_groups_result
+
+    - name: verify | Check the service user may only read and write over the API
+      ansible.builtin.assert:
+        that:
+          - >-
+            (__molecule_groups_result['result'] | selectattr('name', 'equalto', 'molecule_automation') | first)['policy']
+            | split(',') | reject('match', '!') | sort == ['api', 'read', 'write']
+
+    - name: verify | Read password policy
+      community.routeros.api_info:
+        path: user settings
+        hide_defaults: false
+      register: __molecule_password_policy_result
+
+    - name: verify | Check password policy
+      ansible.builtin.assert:
+        that:
+          - __molecule_password_policy_result['result'][0]['minimum-password-length'] == 16
+          - __molecule_password_policy_result['result'][0]['minimum-categories'] == 4
+
+    - name: verify | Read SSH keys
+      community.routeros.api:
+        path: user ssh-keys
+      register: __molecule_ssh_keys_result
+
+    - name: verify | Check only the local admin has an SSH key
+      ansible.builtin.assert:
+        that:
+          - __molecule_ssh_keys_result['msg'] | map(attribute='user') == ['molecule_admin']
+          - __molecule_ssh_keys_result['msg'] | map(attribute='key-type') == ['ed25519']
+
+    # Services
+    - name: verify | Read services
+      community.routeros.api:
+        path: ip service
+      register: __molecule_services_result
+
+    - name: verify | Check the insecure services are off
+      ansible.builtin.assert:
+        that:
+          - (__molecule_services_result['msg'] | selectattr('name', 'equalto', item) | first)['disabled']
+      loop:
+        - telnet
+        - ftp
+        - www
+        - www-ssl
+        - api
+
+    - name: verify | Check the other services only answer the allowed addresses
+      ansible.builtin.assert:
+        that:
+          - not (__molecule_services_result['msg'] | selectattr('name', 'equalto', item) | first)['disabled']
+          - (__molecule_services_result['msg'] | selectattr('name', 'equalto', item) | first)['available-from'] == allowed_addresses
+      loop:
+        - api-ssl
+        - ssh
+        - winbox
+
+    - name: verify | Check the API uses the certificate and TLS 1.2
+      ansible.builtin.assert:
+        that:
+          - (__molecule_services_result['msg'] | selectattr('name', 'equalto', 'api-ssl') | first)['certificate'] == 'selfCRT'
+          - (__molecule_services_result['msg'] | selectattr('name', 'equalto', 'api-ssl') | first)['tls-version'] == 'only-1.2'
+
+    - name: verify | Read certificates
+      community.routeros.api:
+        path: certificate
+      register: __molecule_certificates_result
+
+    - name: verify | Check the certificate is made for the MGMT address
+      ansible.builtin.assert:
+        that:
+          - __molecule_certificates_result['msg'] | map(attribute='name') == ['selfCA', 'selfCRT']
+          - __molecule_certificates_result['msg'][1]['subject-alt-name'] == 'IP:198.51.100.10'
+          - __molecule_certificates_result['msg'][1]['key-size'] == 'prime256v1'
+
+    - name: verify | Read SSH server
+      community.routeros.api_info:
+        path: ip ssh
+        hide_defaults: false
+      register: __molecule_ssh_result
+
+    - name: verify | Check SSH server
+      ansible.builtin.assert:
+        that:
+          - not __molecule_ssh_result['result'][0]['password-authentication']
+          - __molecule_ssh_result['result'][0]['strong-crypto']
+          - not __molecule_ssh_result['result'][0]['forwarding-enabled']
+          - __molecule_ssh_result['result'][0]['host-key-type'] == 'ed25519'
+          - __molecule_ssh_result['result'][0]['ciphers'] == 'aes-gcm'
+
+    # MGMT and LocalOOB
+    - name: verify | Read bridges
+      community.routeros.api_info:
+        path: interface bridge
+        hide_defaults: false
+      register: __molecule_bridges_result
+
+    - name: verify | Check only MGMT hides its ARP
+      ansible.builtin.assert:
+        that:
+          - __molecule_bridges_result['result'] | map(attribute='name') | sort == ['BR_LOCALOOB', 'BR_MGMT']
+          - (__molecule_bridges_result['result'] | selectattr('name', 'equalto', 'BR_MGMT') | first)['arp'] == 'reply-only'
+
+    - name: verify | Read bridge ports
+      community.routeros.api_info:
+        path: interface bridge port
+        hide_defaults: false
+      register: __molecule_bridge_ports_result
+
+    - name: verify | Check both ports neither learn nor flood
+      ansible.builtin.assert:
+        that:
+          - __molecule_bridge_ports_result['result'] | map(attribute='bridge') == ['BR_MGMT', 'BR_LOCALOOB']
+          - __molecule_bridge_ports_result['result'] | map(attribute='interface') == ['ether2', 'ether3']
+          - __molecule_bridge_ports_result['result'] | map(attribute='learn') == [false, false]
+          - __molecule_bridge_ports_result['result'] | map(attribute='trusted') == [false, false]
+          - __molecule_bridge_ports_result['result'] | map(attribute='broadcast-flood') == [false, false]
+          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-unicast-flood') == [false, false]
+          # * A router sends its CDP announcements to MGMT
+          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [true, false]
+
+    - name: verify | Read bridge filter
+      community.routeros.api:
+        path: interface bridge filter
+      register: __molecule_bridge_filter_result
+
+    - name: verify | Check bridge filter
+      ansible.builtin.assert:
+        that:
+          - >-
+            __molecule_bridge_filter_result['msg'] | map(attribute='chain')
+            == ['input', 'input', 'input', 'output', 'output', 'output', 'input', 'input', 'input']
+          - >-
+            __molecule_bridge_filter_result['msg'] | map(attribute='action')
+            == ['accept', 'accept', 'drop', 'accept', 'accept', 'drop', 'accept', 'accept', 'drop']
+
+    - name: verify | Read addresses
+      community.routeros.api:
+        path: ip address
+      register: __molecule_addresses_result
+
+    - name: verify | Check addresses
+      ansible.builtin.assert:
+        that:
+          - (__molecule_addresses_result['msg'] | selectattr('interface', 'equalto', 'BR_MGMT') | first)['address'] == '198.51.100.10/24'
+          - (__molecule_addresses_result['msg'] | selectattr('interface', 'equalto', 'BR_LOCALOOB') | first)['address'] == '203.0.113.1/30'
+
+    - name: verify | Log in as the local admin on LocalOOB
+      community.routeros.api:
+        hostname: "{{ routeros_api_localoob['hostname'] }}"
+        port: "{{ routeros_api_localoob['port'] }}"
+        username: "{{ routeros_api_localoob['username'] }}"
+        password: "{{ routeros_api_localoob['password'] }}"
+        path: system identity
+
+    # Firewall
+    - name: verify | Read firewall filter
+      community.routeros.api:
+        path: ip firewall filter
+      register: __molecule_fw_filter_result
+
+    - name: verify | Check the firewall drops everything but the two management ports
+      ansible.builtin.assert:
+        that:
+          - __molecule_fw_filter_result['msg'] | map(attribute='chain') == ['input', 'input', 'input', 'input', 'forward']
+          - __molecule_fw_filter_result['msg'] | map(attribute='action') == ['accept', 'accept', 'accept', 'drop', 'drop']
+          - __molecule_fw_filter_result['msg'][1]['src-address'] == '198.51.100.1'
+          - __molecule_fw_filter_result['msg'][1]['in-interface'] == 'BR_MGMT'
+          - __molecule_fw_filter_result['msg'][2]['src-address'] == '203.0.113.2'
+          - __molecule_fw_filter_result['msg'][2]['in-interface'] == 'BR_LOCALOOB'
+
+    - name: verify | Read NAT helpers
+      community.routeros.api_info:
+        path: ip firewall service-port
+        hide_defaults: false
+      register: __molecule_nat_helpers_result
+
+    - name: verify | Check the NAT helpers are off
+      ansible.builtin.assert:
+        that:
+          - (__molecule_nat_helpers_result['result'] | selectattr('name', 'equalto', item) | first)['disabled']
+      loop:
+        - ftp
+        - tftp
+        - irc
+        - h323
+        - sip
+        - pptp
+        - rtsp
+
+    # Everything else that is off
+    - name: verify | Read IPv6 settings
+      community.routeros.api_info:
+        path: ipv6 settings
+        hide_defaults: false
+      register: __molecule_ipv6_result
+
+    - name: verify | Read neighbor discovery
+      community.routeros.api:
+        path: ip neighbor discovery-settings
+      register: __molecule_neighbor_discovery_result
+
+    - name: verify | Read MAC server
+      community.routeros.api_info:
+        path: tool mac-server
+        hide_defaults: false
+      register: __molecule_mac_server_result
+
+    - name: verify | Read MAC WinBox server
+      community.routeros.api_info:
+        path: tool mac-server mac-winbox
+        hide_defaults: false
+      register: __molecule_mac_winbox_result
+
+    - name: verify | Read bandwidth server
+      community.routeros.api_info:
+        path: tool bandwidth-server
+        hide_defaults: false
+      register: __molecule_bandwidth_server_result
+
+    - name: verify | Check IPv6, LLDP-MED, the MAC server and the bandwidth server are off
+      ansible.builtin.assert:
+        that:
+          - __molecule_ipv6_result['result'][0]['disable-ipv6']
+          - not __molecule_neighbor_discovery_result['msg'][0]['lldp-med']
+          - __molecule_neighbor_discovery_result['msg'][0]['mode'] == 'rx-only'
+          - __molecule_neighbor_discovery_result['msg'][0]['discover-interface-list'] == 'MGMT'
+          - __molecule_mac_server_result['result'][0]['allowed-interface-list'] == 'none'
+          - __molecule_mac_winbox_result['result'][0]['allowed-interface-list'] == 'MGMT'
+          - not __molecule_bandwidth_server_result['result'][0]['enabled']
+
+    # Files
+    - name: verify | Read files
+      community.routeros.api:
+        path: file
+      register: __molecule_files_result
+
+    - name: verify | Check the script and the SSH key file are deleted
+      ansible.builtin.assert:
+        that:
+          - __molecule_files_result['msg'] | map(attribute='name') == ['skins']
+
+# eof

@@ -1,0 +1,124 @@
+---
+# roles/ansible_role_routeros_bootstrap/tasks/variables.yml
+
+# Admin interfaces
+# * MGMT and LocalOOB are both mandatory; IPs are host addresses, netmasks "/<prefix length>" (LocalOOB is fixed in vars)
+- name: variables | Validate admin interfaces
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_mgmt_nic_name | length > 0
+      - routeros_bootstrap_mgmt_ip is ansible.utils.ipv4_address
+      - routeros_bootstrap_mgmt_netmask is match('^/[0-9]{1,2}$')
+      - (routeros_bootstrap_mgmt_ip ~ routeros_bootstrap_mgmt_netmask) | ansible.utils.ipaddr('host/prefix') is truthy
+      - routeros_bootstrap_localoob_nic_name | length > 0
+      - routeros_bootstrap_localoob_ip is ansible.utils.ipv4_address
+      - (routeros_bootstrap_localoob_ip ~ __routeros_bootstrap_admin_interfaces['localoob']['netmask']) | ansible.utils.ipaddr('host/prefix') is truthy
+      - routeros_bootstrap_localoob_admin_ip is ansible.utils.ipv4_address
+      - >-
+        (routeros_bootstrap_localoob_ip ~ __routeros_bootstrap_admin_interfaces['localoob']['netmask'])
+        | ansible.utils.network_in_usable(routeros_bootstrap_localoob_admin_ip)
+      - routeros_bootstrap_localoob_admin_ip != routeros_bootstrap_localoob_ip
+      - routeros_bootstrap_localoob_allowed_mac_addrs | length > 0
+      - routeros_bootstrap_localoob_allowed_mac_addrs | reject('ansible.utils.mac') | list | length == 0
+    fail_msg: >-
+      MGMT and LocalOOB are mandatory: set routeros_bootstrap_mgmt_nic_name, routeros_bootstrap_mgmt_ip and
+      routeros_bootstrap_mgmt_netmask (a usable host address and "/<prefix length>", e.g. "/24"),
+      routeros_bootstrap_localoob_nic_name, routeros_bootstrap_localoob_ip (a usable host address of its
+      {{ __routeros_bootstrap_admin_interfaces['localoob']['netmask'] }} network), routeros_bootstrap_localoob_admin_ip
+      (the other usable host address of that network) and at least one valid MAC in
+      routeros_bootstrap_localoob_allowed_mac_addrs.
+    quiet: true
+
+# Bastion host
+# * A single host (/32) directly connected to MGMT: a usable address of the MGMT network, other than the MGMT address itself
+- name: variables | Validate bastion host
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_bastion_host_ip is ansible.utils.ipv4_address
+      - (routeros_bootstrap_mgmt_ip ~ routeros_bootstrap_mgmt_netmask) | ansible.utils.network_in_usable(routeros_bootstrap_bastion_host_ip)
+      - routeros_bootstrap_bastion_host_ip != routeros_bootstrap_mgmt_ip
+      - routeros_bootstrap_bastion_host_mac_addr is ansible.utils.mac
+      - routeros_bootstrap_bastion_host_comment | length > 0
+    fail_msg: >-
+      routeros_bootstrap_bastion_host_ip ({{ routeros_bootstrap_bastion_host_ip }}) must be a single IPv4 address
+      and a usable address of the MGMT network ({{ routeros_bootstrap_mgmt_ip }}{{ routeros_bootstrap_mgmt_netmask }})
+      other than the MGMT address itself. routeros_bootstrap_bastion_host_mac_addr must be a valid MAC and
+      routeros_bootstrap_bastion_host_comment must be set.
+    quiet: true
+
+# Admin users
+- name: variables | Validate admin users
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_default_admin_password | length > 0
+      - routeros_bootstrap_local_admin_user | length > 0
+      - routeros_bootstrap_local_admin_ssh_pubkey | length > 0
+    fail_msg: >-
+      routeros_bootstrap_default_admin_password, routeros_bootstrap_local_admin_user and
+      routeros_bootstrap_local_admin_ssh_pubkey must be set.
+    quiet: true
+
+# Service user
+# * Never the local or default admin
+- name: variables | Validate service user
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_svc_automation_user | length > 0
+      - routeros_bootstrap_svc_automation_user != routeros_bootstrap_local_admin_user
+      - routeros_bootstrap_svc_automation_user != __routeros_bootstrap_default_admin
+      - routeros_bootstrap_local_admin_user != __routeros_bootstrap_default_admin
+    fail_msg: >-
+      The service user must be set, and the service user, the local admin and the default admin must differ.
+    quiet: true
+
+# Passwords
+# * They must satisfy the device password policy, which asks for all four kinds of character
+- name: variables | Validate local admin password against the device password policy
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_local_admin_password | length >= __routeros_bootstrap_min_password_length
+      - routeros_bootstrap_local_admin_password is search('[a-z]')
+      - routeros_bootstrap_local_admin_password is search('[A-Z]')
+      - routeros_bootstrap_local_admin_password is search('[0-9]')
+      - routeros_bootstrap_local_admin_password is search('[^A-Za-z0-9]')
+    fail_msg: >-
+      routeros_bootstrap_local_admin_password needs at least {{ __routeros_bootstrap_min_password_length }} characters
+      with lowercase, uppercase, digit and special character.
+    quiet: true
+
+- name: variables | Validate service user password against the device password policy
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_svc_automation_password | length >= __routeros_bootstrap_min_password_length
+      - routeros_bootstrap_svc_automation_password is search('[a-z]')
+      - routeros_bootstrap_svc_automation_password is search('[A-Z]')
+      - routeros_bootstrap_svc_automation_password is search('[0-9]')
+      - routeros_bootstrap_svc_automation_password is search('[^A-Za-z0-9]')
+    fail_msg: >-
+      routeros_bootstrap_svc_automation_password needs at least {{ __routeros_bootstrap_min_password_length }} characters
+      with lowercase, uppercase, digit and special character.
+    quiet: true
+
+# DNS
+- name: variables | Validate static DNS entries
+  ansible.builtin.assert:
+    that:
+      - item['name'] | default('') | length > 0
+      - item['address'] | default('') is ansible.utils.ipv4_address
+      - item['comment'] | default('') | length > 0
+    fail_msg: >-
+      Every routeros_bootstrap_static_dns entry needs a name, an IPv4 address and a comment.
+    quiet: true
+  loop: "{{ routeros_bootstrap_static_dns }}"
+
+# Wifi settings
+- name: variables | Validate wifi settings
+  ansible.builtin.assert:
+    that:
+      - routeros_bootstrap_configure_wifi | bool or routeros_bootstrap_configure_legacy_wifi | bool
+    fail_msg: >-
+      At least one of
+      routeros_bootstrap_configure_wifi and routeros_bootstrap_configure_legacy_wifi must be true.
+    quiet: true
+
+# eof

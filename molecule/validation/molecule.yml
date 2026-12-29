@@ -1,0 +1,40 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/validation/molecule.yml
+
+# * Only runs the validations of the role, which need no RouterOS
+driver:
+  name: default
+
+platforms:
+  - name: routeros
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
+  inventory:
+    host_vars:
+      routeros:
+        ansible_connection: local
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+        routeros_bootstrap_mgmt_nic_name: "ether2"
+        routeros_bootstrap_mgmt_ip: "198.51.100.10"
+        routeros_bootstrap_bastion_host_ip: "198.51.100.1"
+        routeros_bootstrap_bastion_host_mac_addr: "52:55:C6:33:64:01"
+        routeros_bootstrap_localoob_nic_name: "ether3"
+        routeros_bootstrap_localoob_ip: "203.0.113.1"
+        routeros_bootstrap_localoob_admin_ip: "203.0.113.2"
+        routeros_bootstrap_localoob_allowed_mac_addrs:
+          - "52:55:CB:00:71:02"
+        routeros_bootstrap_default_admin_password: "fake"
+        routeros_bootstrap_local_admin_user: "molecule_admin"
+        routeros_bootstrap_local_admin_password: "Fake-Admin-Password-1"
+        routeros_bootstrap_local_admin_ssh_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f molecule"
+        routeros_bootstrap_svc_automation_user: "molecule_automation"
+        routeros_bootstrap_svc_automation_password: "Fake-Service-Password-1"
+
+scenario:
+  test_sequence:
+    - converge
+
+# eof

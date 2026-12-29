@@ -1,0 +1,699 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/validation/converge.yml
+
+- name: Converge
+  hosts: routeros
+  gather_facts: false
+  vars:
+    # * The long messages, each used by several checks
+    interfaces_message: >-
+      MGMT and LocalOOB are mandatory: set routeros_bootstrap_mgmt_nic_name, routeros_bootstrap_mgmt_ip and
+      routeros_bootstrap_mgmt_netmask (a usable host address and "/<prefix length>", e.g. "/24"),
+      routeros_bootstrap_localoob_nic_name, routeros_bootstrap_localoob_ip (a usable host address of its
+      /30 network), routeros_bootstrap_localoob_admin_ip
+      (the other usable host address of that network) and at least one valid MAC in
+      routeros_bootstrap_localoob_allowed_mac_addrs.
+    bastion_host_message: >-
+      routeros_bootstrap_bastion_host_ip (198.51.100.1) must be a single IPv4 address
+      and a usable address of the MGMT network (198.51.100.10/24)
+      other than the MGMT address itself. routeros_bootstrap_bastion_host_mac_addr must be a valid MAC and
+      routeros_bootstrap_bastion_host_comment must be set.
+    admin_users_message: >-
+      routeros_bootstrap_default_admin_password, routeros_bootstrap_local_admin_user and
+      routeros_bootstrap_local_admin_ssh_pubkey must be set.
+    service_user_message: >-
+      The service user must be set, and the service user, the local admin and the default admin must differ.
+    local_admin_password_message: >-
+      routeros_bootstrap_local_admin_password needs at least 16 characters
+      with lowercase, uppercase, digit and special character.
+    service_password_message: >-
+      routeros_bootstrap_svc_automation_password needs at least 16 characters
+      with lowercase, uppercase, digit and special character.
+    static_dns_message: >-
+      Every routeros_bootstrap_static_dns entry needs a name, an IPv4 address and a comment.
+    device_message: >-
+      At least one of
+      routeros_bootstrap_configure_wifi and routeros_bootstrap_configure_legacy_wifi must be true.
+  tasks:
+    - name: converge | Accept valid input
+      ansible.builtin.include_role:
+        name: ansible_role_routeros_bootstrap
+        tasks_from: variables.yml
+
+    - name: converge | Refuse an empty MGMT port
+      block:
+        - name: converge | Validate an empty MGMT port
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_mgmt_nic_name: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse a MGMT address outside of IPv4
+      block:
+        - name: converge | Validate a MGMT address outside of IPv4
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_mgmt_ip: "198.51.100.300"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse a MGMT netmask without a slash
+      block:
+        - name: converge | Validate a MGMT netmask without a slash
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_mgmt_netmask: "24"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse the network address as MGMT address
+      block:
+        - name: converge | Validate the network address as MGMT address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_mgmt_ip: "198.51.100.0"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse an empty LocalOOB port
+      block:
+        - name: converge | Validate an empty LocalOOB port
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_nic_name: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse the network address as LocalOOB address
+      block:
+        - name: converge | Validate the network address as LocalOOB address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_ip: "203.0.113.0"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse a LocalOOB admin address outside of its network
+      block:
+        - name: converge | Validate a LocalOOB admin address outside of its network
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_admin_ip: "203.0.113.5"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse the same address for LocalOOB and its admin
+      block:
+        - name: converge | Validate the same address for LocalOOB and its admin
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_admin_ip: "203.0.113.1"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse no LocalOOB MAC address
+      block:
+        - name: converge | Validate no LocalOOB MAC address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_allowed_mac_addrs: []
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse a wrong LocalOOB MAC address
+      block:
+        - name: converge | Validate a wrong LocalOOB MAC address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_localoob_allowed_mac_addrs: ["52:55:CB"]
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == interfaces_message
+
+    - name: converge | Refuse a bastion host outside of MGMT
+      block:
+        - name: converge | Validate a bastion host outside of MGMT
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_bastion_host_ip: "203.0.113.9"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == bastion_host_message | replace('(198.51.100.1)', '(203.0.113.9)')
+
+    - name: converge | Refuse a bastion host with the MGMT address
+      block:
+        - name: converge | Validate a bastion host with the MGMT address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_bastion_host_ip: "198.51.100.10"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == bastion_host_message | replace('(198.51.100.1)', '(198.51.100.10)')
+
+    - name: converge | Refuse a wrong bastion host MAC address
+      block:
+        - name: converge | Validate a wrong bastion host MAC address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_bastion_host_mac_addr: "52:55:C6"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == bastion_host_message
+
+    - name: converge | Refuse an empty bastion host comment
+      block:
+        - name: converge | Validate an empty bastion host comment
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_bastion_host_comment: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == bastion_host_message
+
+    - name: converge | Refuse no factory password
+      block:
+        - name: converge | Validate no factory password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_default_admin_password: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == admin_users_message
+
+    - name: converge | Refuse no local admin
+      block:
+        - name: converge | Validate no local admin
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_user: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == admin_users_message
+
+    - name: converge | Refuse no local admin SSH key
+      block:
+        - name: converge | Validate no local admin SSH key
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_ssh_pubkey: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == admin_users_message
+
+    - name: converge | Refuse no service user
+      block:
+        - name: converge | Validate no service user
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_user: ""
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_user_message
+
+    - name: converge | Refuse the local admin as service user
+      block:
+        - name: converge | Validate the local admin as service user
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_user: "molecule_admin"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_user_message
+
+    - name: converge | Refuse the factory admin as service user
+      block:
+        - name: converge | Validate the factory admin as service user
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_user: "admin"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_user_message
+
+    - name: converge | Refuse the factory admin as local admin
+      block:
+        - name: converge | Validate the factory admin as local admin
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_user: "admin"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_user_message
+
+    - name: converge | Refuse a short local admin password
+      block:
+        - name: converge | Validate a short local admin password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_password: "Fake-1"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == local_admin_password_message
+
+    - name: converge | Refuse a lowercase-free local admin password
+      block:
+        - name: converge | Validate a lowercase-free local admin password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_password: "FAKE-PASSWORD-123"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == local_admin_password_message
+
+    - name: converge | Refuse an uppercase-free local admin password
+      block:
+        - name: converge | Validate an uppercase-free local admin password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_password: "fake-password-123"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == local_admin_password_message
+
+    - name: converge | Refuse a digit-free local admin password
+      block:
+        - name: converge | Validate a digit-free local admin password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_password: "Fake-Password-Fake"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == local_admin_password_message
+
+    - name: converge | Refuse a symbol-free local admin password
+      block:
+        - name: converge | Validate a symbol-free local admin password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_local_admin_password: "FakePassword12345"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == local_admin_password_message
+
+    - name: converge | Refuse a short service user password
+      block:
+        - name: converge | Validate a short service user password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_password: "Fake-1"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_password_message
+
+    - name: converge | Refuse a lowercase-free service user password
+      block:
+        - name: converge | Validate a lowercase-free service user password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_password: "FAKE-PASSWORD-123"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_password_message
+
+    - name: converge | Refuse an uppercase-free service user password
+      block:
+        - name: converge | Validate an uppercase-free service user password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_password: "fake-password-123"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_password_message
+
+    - name: converge | Refuse a digit-free service user password
+      block:
+        - name: converge | Validate a digit-free service user password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_password: "Fake-Password-Fake"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_password_message
+
+    - name: converge | Refuse a symbol-free service user password
+      block:
+        - name: converge | Validate a symbol-free service user password
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_svc_automation_password: "FakePassword12345"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == service_password_message
+
+    - name: converge | Refuse a static DNS entry without name
+      block:
+        - name: converge | Validate a static DNS entry without name
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_static_dns:
+              - address: "192.0.2.53"
+                comment: "Example"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['results'][0]['msg'] == static_dns_message
+
+    - name: converge | Refuse a static DNS entry without address
+      block:
+        - name: converge | Validate a static DNS entry without address
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_static_dns:
+              - name: "dns.example.net"
+                comment: "Example"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['results'][0]['msg'] == static_dns_message
+
+    - name: converge | Refuse a static DNS entry without comment
+      block:
+        - name: converge | Validate a static DNS entry without comment
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_static_dns:
+              - name: "dns.example.net"
+                address: "192.0.2.53"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['results'][0]['msg'] == static_dns_message
+
+    - name: converge | Refuse an unknown device mode
+      block:
+        - name: converge | Validate an unknown device mode
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+          vars:
+            routeros_bootstrap_device_mode: "firewall"
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - >-
+                ansible_failed_result['argument_errors'][0]
+                is search('value of routeros_bootstrap_device_mode must be one of: router, switch, ap, got: firewall')
+
+    - name: converge | Refuse no Wi-Fi package at all
+      block:
+        - name: converge | Validate no Wi-Fi package at all
+          ansible.builtin.include_role:
+            name: ansible_role_routeros_bootstrap
+            tasks_from: variables.yml
+          vars:
+            routeros_bootstrap_configure_wifi: false
+            routeros_bootstrap_configure_legacy_wifi: false
+
+        - name: converge | Fail when the input was accepted
+          ansible.builtin.fail:
+            msg: The input was accepted.
+      rescue:
+        - name: converge | Check the error message
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result['msg'] == device_message
+
+# eof

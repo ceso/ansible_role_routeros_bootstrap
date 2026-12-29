@@ -1,0 +1,23 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/static_dns/verify.yml
+
+- name: Verify
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api_mgmt }}"
+  tasks:
+    - name: verify | Read static DNS entries
+      community.routeros.api_info:
+        path: ip dns static
+        hide_defaults: false
+      register: __molecule_static_dns_result
+
+    - name: verify | Check static DNS entries
+      ansible.builtin.assert:
+        that:
+          - __molecule_static_dns_result['result'] | map(attribute='name') == ['dns.example.net']
+          - __molecule_static_dns_result['result'] | map(attribute='address') == ['192.0.2.53']
+          - __molecule_static_dns_result['result'] | map(attribute='comment') == ['Example "resolver"']
+
+# eof

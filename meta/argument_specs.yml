@@ -1,0 +1,84 @@
+---
+# roles/ansible_role_routeros_bootstrap/meta/argument_specs.yml
+
+argument_specs:
+  main:
+    short_description: Bootstrap for RouterOS devices
+    options:
+      routeros_bootstrap_mgmt_nic_name:
+        type: str
+      routeros_bootstrap_mgmt_ip:
+        type: str
+      routeros_bootstrap_mgmt_netmask:
+        type: str
+      routeros_bootstrap_localoob_nic_name:
+        type: str
+      routeros_bootstrap_localoob_ip:
+        type: str
+      routeros_bootstrap_localoob_admin_ip:
+        type: str
+      routeros_bootstrap_localoob_allowed_mac_addrs:
+        type: list
+        elements: str
+      routeros_bootstrap_bastion_host_ip:
+        type: str
+      routeros_bootstrap_bastion_host_mac_addr:
+        type: str
+      routeros_bootstrap_bastion_host_comment:
+        type: str
+      routeros_bootstrap_default_admin_password:
+        type: str
+        no_log: true
+      routeros_bootstrap_local_admin_user:
+        type: str
+      routeros_bootstrap_local_admin_password:
+        type: str
+        no_log: true
+      routeros_bootstrap_local_admin_ssh_pubkey:
+        type: str
+      routeros_bootstrap_local_admin_ssh_private_key_file:
+        type: str
+      routeros_bootstrap_local_admin_ssh_pubkey_temp_file:
+        type: str
+      routeros_bootstrap_svc_automation_user:
+        type: str
+      routeros_bootstrap_svc_automation_password:
+        type: str
+        no_log: true
+      routeros_bootstrap_svc_automation_allowed_address:
+        type: str
+      routeros_bootstrap_rendered_scripts_path:
+        type: str
+      routeros_bootstrap_script_suffix:
+        type: str
+      routeros_bootstrap_ssh_port:
+        type: int
+      routeros_bootstrap_winbox_port:
+        type: int
+      routeros_bootstrap_api_ssl_port:
+        type: int
+      routeros_bootstrap_static_dns:
+        type: list
+        elements: dict
+        options:
+          name:
+            type: str
+            required: true
+          address:
+            type: str
+            required: true
+          comment:
+            type: str
+            required: true
+      routeros_bootstrap_device_mode:
+        type: str
+        choices:
+          - "router"
+          - "switch"
+          - "ap"
+      routeros_bootstrap_configure_wifi:
+        type: bool
+      routeros_bootstrap_configure_legacy_wifi:
+        type: bool
+
+# eof

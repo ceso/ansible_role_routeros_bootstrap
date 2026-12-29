@@ -1,0 +1,20 @@
+---
+# roles/ansible_role_routeros_bootstrap/tasks/bootstrap_script.yml
+
+- name: bootstrap_script | Ensure rendered scripts directory exists on controller
+  ansible.builtin.file:
+    path: "{{ routeros_bootstrap_rendered_scripts_path }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+
+- name: bootstrap_script | Render bootstrap script locally
+  ansible.builtin.template:
+    src: "device_bootstrap.rsc.j2"
+    dest: "{{ routeros_bootstrap_rendered_scripts_path }}/{{ __routeros_bootstrap_script_filename }}"
+    mode: "0600"
+  delegate_to: localhost
+  diff: false
+  no_log: true
+
+# eof

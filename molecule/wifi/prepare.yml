@@ -1,0 +1,20 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/wifi/prepare.yml
+
+- name: Prepare SSH key
+  hosts: routeros
+  gather_facts: false
+  tasks:
+    # * No module of the installed collections creates an SSH key
+    - name: prepare | Create SSH key of the local admin
+      ansible.builtin.command:
+        cmd: "ssh-keygen -q -t ed25519 -N '' -f {{ routeros_bootstrap_local_admin_ssh_private_key_file }}"
+        creates: "{{ routeros_bootstrap_local_admin_ssh_private_key_file }}"
+
+- name: Render the bootstrap script
+  ansible.builtin.import_playbook: ../default/converge.yml
+
+- name: Reset RouterOS with the bootstrap script
+  ansible.builtin.import_playbook: ../default/side_effect.yml
+
+# eof

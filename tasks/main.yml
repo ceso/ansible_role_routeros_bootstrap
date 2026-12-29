@@ -1,0 +1,33 @@
+---
+# roles/ansible_role_routeros_bootstrap/tasks/main.yml
+
+- name: main | Include variables configuration
+  ansible.builtin.include_tasks:
+    file: variables.yml
+    apply:
+      tags: [bootstrap, always]
+  tags: [bootstrap, always]
+
+- name: main | Include bootstrap script rendering
+  ansible.builtin.include_tasks:
+    file: bootstrap_script.yml
+    apply:
+      tags: [bootstrap, render, deploy]
+  tags: [bootstrap, render, deploy]
+
+- name: main | Include device reset and upload
+  ansible.builtin.include_tasks:
+    file: device_reset.yml
+    apply:
+      tags: [bootstrap, deploy]
+  tags: [bootstrap, deploy]
+
+- name: main | Include wifi firmware installation
+  ansible.builtin.include_tasks:
+    file: wifi_firmware.yml
+    apply:
+      tags: [bootstrap, deploy]
+  when: routeros_bootstrap_device_mode == 'ap'
+  tags: [bootstrap, deploy]
+
+# eof

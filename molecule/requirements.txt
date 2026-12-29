@@ -1,0 +1,8 @@
+# roles/ansible_role_routeros_bootstrap/molecule/requirements.txt
+
+-r ../requirements.txt
+ansible-core==2.22.1
+ansible-lint==26.11.1
+molecule==26.12.0
+
+# eof

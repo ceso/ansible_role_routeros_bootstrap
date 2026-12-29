@@ -1,0 +1,18 @@
+---
+# roles/ansible_role_routeros_bootstrap/requirements.yml
+
+collections:
+  # * ansible.netcommon 8.8.1
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+    type: git
+    version: 7ac21f9a01c04d76bf6a1d16fcd1a4f8dec3c4de
+  # * ansible.utils 6.1.1
+  - name: https://github.com/ansible-collections/ansible.utils.git
+    type: git
+    version: 1f3e1bdfe2ba8904d397222dd6f90911d6f2402b
+  # * community.routeros 3.24.1
+  - name: https://github.com/ansible-collections/community.routeros.git
+    type: git
+    version: 3208e43da8cbaf3450431121caf13f3fa1e2ce7f
+
+# eof

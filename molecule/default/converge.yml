@@ -1,0 +1,19 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/default/converge.yml
+
+- name: Converge
+  hosts: routeros
+  gather_facts: false
+  tasks:
+    # * Never the whole role: device_reset.yml resets whatever answers at the factory address
+    - name: converge | Validate the input
+      ansible.builtin.include_role:
+        name: ansible_role_routeros_bootstrap
+        tasks_from: variables.yml
+
+    - name: converge | Render the script
+      ansible.builtin.include_role:
+        name: ansible_role_routeros_bootstrap
+        tasks_from: bootstrap_script.yml
+
+# eof

@@ -1,0 +1,78 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/wifi/molecule.yml
+
+# * legacy_wifi links to this file
+driver:
+  name: default
+
+platforms:
+  - name: routeros
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
+  playbooks:
+    create: ../default/create.yml
+    destroy: ../default/destroy.yml
+    prepare: ../wifi/prepare.yml
+  inventory:
+    host_vars:
+      routeros:
+        ansible_connection: local
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+        # * Login of a new RouterOS, only reachable from this machine
+        routeros_api:
+          hostname: "127.0.0.1"
+          port: 8728
+          username: "admin"
+          password: ""
+          tls: false
+        # * Logins the script creates: the service user on the MGMT port and the local admin on the LocalOOB port
+        routeros_api_mgmt:
+          hostname: "127.0.0.1"
+          port: 8730
+          username: "{{ routeros_bootstrap_svc_automation_user }}"
+          password: "{{ routeros_bootstrap_svc_automation_password }}"
+          tls: true
+          validate_certs: false
+        routeros_api_localoob:
+          hostname: "127.0.0.1"
+          port: 8729
+          username: "{{ routeros_bootstrap_local_admin_user }}"
+          password: "{{ routeros_bootstrap_local_admin_password }}"
+          tls: true
+          validate_certs: false
+        routeros_bootstrap_rendered_scripts_path: "${MOLECULE_EPHEMERAL_DIRECTORY}/rendered_scripts"
+        # * QEMU is the bastion host and the LocalOOB admin machine: its MAC is 52:55 and its address in hex
+        routeros_bootstrap_mgmt_nic_name: "ether2"
+        routeros_bootstrap_mgmt_ip: "198.51.100.10"
+        routeros_bootstrap_bastion_host_ip: "198.51.100.1"
+        routeros_bootstrap_bastion_host_mac_addr: "52:55:C6:33:64:01"
+        routeros_bootstrap_localoob_nic_name: "ether3"
+        routeros_bootstrap_localoob_ip: "203.0.113.1"
+        routeros_bootstrap_localoob_admin_ip: "203.0.113.2"
+        routeros_bootstrap_localoob_allowed_mac_addrs:
+          - "52:55:CB:00:71:02"
+        # * Fake passwords with every character the script has to escape; Molecule reads a double dollar as one
+        routeros_bootstrap_default_admin_password: "fake"
+        routeros_bootstrap_local_admin_user: "molecule_admin"
+        routeros_bootstrap_local_admin_password: 'Fake-Admin-1$$"\?'
+        routeros_bootstrap_local_admin_ssh_pubkey: "{{ lookup('ansible.builtin.file', routeros_bootstrap_local_admin_ssh_private_key_file ~ '.pub') }}"
+        routeros_bootstrap_local_admin_ssh_private_key_file: "${MOLECULE_EPHEMERAL_DIRECTORY}/molecule_key"
+        routeros_bootstrap_ssh_port: 2222
+        routeros_bootstrap_device_mode: "ap"
+        routeros_bootstrap_svc_automation_user: "molecule_automation"
+        routeros_bootstrap_svc_automation_password: 'Fake-Automation-1$$"\?'
+
+# * prepare runs the bootstrap script on RouterOS, converge installs the package after it
+scenario:
+  test_sequence:
+    - destroy
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - destroy
+
+# eof

@@ -1,0 +1,50 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/default/create.yml
+
+- name: Create
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api }}"
+  tasks:
+    # * QEMU runs directly, not through the start script of the image. RouterOS gets three ports: ether1 for the
+    # * factory login, ether2 for MGMT and ether3 for LocalOOB, each on its own user network with its API port
+    # * forwarded, and LocalOOB also with SSH. RouterOS sees the address after host= as the sender, but only when the connection comes from the
+    # * loopback address: --host-lo-to-ns-lo keeps it. restrict=on leaves RouterOS no way out of the test
+    - name: create | Start RouterOS
+      containers.podman.podman_container:
+        name: molecule_routeros
+        image: docker.io/mikrotik/chr:7.25.3
+        state: started
+        network:
+          - "pasta:--host-lo-to-ns-lo"
+        ports:
+          - "127.0.0.1:8728:8728"
+          - "127.0.0.1:8729:8729"
+          - "127.0.0.1:8730:8730"
+          - "127.0.0.1:2222:2222"
+        entrypoint: qemu-system-x86_64
+        command:
+          - -nographic
+          - -accel
+          - tcg
+          - -m
+          - "512"
+          - -drive
+          - file=/diskimage/chr-7.25.3.img,format=raw
+          - -nic
+          - user,model=virtio,restrict=on,net=192.0.2.0/24,hostfwd=tcp::8728-:8728
+          - -nic
+          - user,model=virtio,restrict=on,net=198.51.100.0/24,host=198.51.100.1,hostfwd=tcp::8730-198.51.100.10:8729
+          - -nic
+          - user,model=virtio,restrict=on,net=203.0.113.0/24,host=203.0.113.2,hostfwd=tcp::8729-203.0.113.1:8729,hostfwd=tcp::2222-203.0.113.1:2222
+
+    - name: create | Wait until RouterOS answers
+      community.routeros.api:
+        path: system identity
+      register: __molecule_routeros_result
+      until: __molecule_routeros_result is succeeded
+      retries: 60
+      delay: 2
+
+# eof

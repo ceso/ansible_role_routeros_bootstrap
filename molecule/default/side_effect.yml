@@ -1,0 +1,41 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/default/side_effect.yml
+
+- name: Side effect
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api }}"
+  vars:
+    script: "{{ lookup('ansible.builtin.file', routeros_bootstrap_rendered_scripts_path ~ '/routeros_bootstrap.rsc', rstrip=false) }}"
+  tasks:
+    - name: side_effect | Upload the rendered script
+      community.routeros.api:
+        path: file
+        add: "name=routeros_bootstrap.rsc contents={{ script | community.routeros.quote_argument_value }}"
+
+    # * The same command as in device_reset.yml; RouterOS closes the connection while it restarts
+    - name: side_effect | Reset RouterOS with the script
+      community.routeros.api:
+        path: system
+        cmd: "reset-configuration no-defaults=yes skip-backup=yes run-after-reset=routeros_bootstrap.rsc"
+      register: __molecule_reset_result
+      failed_when: __molecule_reset_result['msg'] | string is search('Error while connecting')
+
+- name: Side effect on MGMT
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api_mgmt }}"
+  tasks:
+    - name: side_effect | Wait until the script is finished
+      community.routeros.api:
+        path: log
+      register: __molecule_log_result
+      until:
+        - __molecule_log_result is succeeded
+        - __molecule_log_result['msg'] | selectattr('message', 'equalto', '[+] Bootstrap finished') | length == 1
+      retries: 60
+      delay: 5
+
+# eof

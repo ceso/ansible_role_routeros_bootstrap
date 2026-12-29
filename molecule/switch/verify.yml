@@ -1,0 +1,30 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/switch/verify.yml
+
+- name: Verify
+  hosts: routeros
+  gather_facts: false
+  module_defaults:
+    group/community.routeros.api: "{{ routeros_api_mgmt }}"
+  tasks:
+    - name: verify | Read bridge ports
+      community.routeros.api_info:
+        path: interface bridge port
+        hide_defaults: false
+      register: __molecule_bridge_ports_result
+
+    - name: verify | Read bridge filter
+      community.routeros.api:
+        path: interface bridge filter
+      register: __molecule_bridge_filter_result
+
+    - name: verify | Check a switch neither sends nor accepts CDP announcements
+      ansible.builtin.assert:
+        that:
+          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [false, false]
+          - __molecule_bridge_filter_result['msg'] | selectattr('comment', 'defined') | map(attribute='comment') == []
+          - >-
+            __molecule_bridge_filter_result['msg'] | map(attribute='action')
+            == ['accept', 'drop', 'accept', 'drop', 'accept', 'accept', 'drop']
+
+# eof

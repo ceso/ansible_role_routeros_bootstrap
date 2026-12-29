@@ -1,0 +1,14 @@
+---
+# roles/ansible_role_routeros_bootstrap/.ansible-lint
+
+skip_list:
+  # * Task names start with the name of their file
+  - name[casing]
+  # * Variables start with routeros_bootstrap_, not with the whole role name
+  - var-naming[no-role-prefix]
+  # * The API module gets its login from module_defaults, which ansible-lint does not see
+  - args[module]
+  # * The tests compare whole error messages of the role
+  - yaml[line-length]
+
+# eof

@@ -1,0 +1,189 @@
+{# roles/ansible_role_routeros_bootstrap/templates/device_bootstrap.rsc.j2 #}
+{% macro ros_escape(value) %}{{ value | replace('\\', '\\\\') | replace('$', '\\$') | replace('"', '\\"') | replace('?', '\\?') }}{% endmacro %}
+###########################################
+# MANAGED BY ANSIBLE
+# =========================================
+# AUTHOR
+#   ceso
+#
+# SYNOPSIS
+#   /system/reset-configuration no-defaults=yes skip-backup=yes run-after-reset={{ __routeros_bootstrap_script_filename }}
+#
+# DESCRIPTION
+#   Performs a Day 0 bootstrap on a RouterOS device.
+#   After execution the device is left in a minimal state ready for further provisioning via API-SSL.
+#
+#   Bootstrap actions:
+#     * Configure MGMT interface
+#     * Configure the LocalOOB interface (break-glass access, useful for devices without a console port)
+#     * Enable:
+#         * API-SSL with a temporary TLS certificate - Needed for the Ansible roles
+#         * SSH
+#     * Disable insecure services (telnet, ftp, www, www-ssl, api) and restrict the remaining ones to the bastion host and LocalOOB
+#     * Apply basic port security on all administration interfaces
+#     * Disable NAT helpers (ALGs), the bandwidth server, IPv6 and LLDP-MED
+#     * Create the static DNS entries (routeros_bootstrap_static_dns)
+#     * Apply a temporary L3 baseline firewall (replaced by the Firewall Ansible Role)
+#
+# EXECUTION
+#   Upload this file to the device (e.g., via WinBox, or this ansible role itself), then run the reset command shown in SYNOPSIS to execute it.
+############################################
+
+:log info "[*] Starting bootstrap of device {{ inventory_hostname }}"
+
+# ------------------------------------------
+# Interface List (Easier L3 Firewall rules)
+# ------------------------------------------
+/interface/list/add name={{ __routeros_bootstrap_admin_iface_list }} comment="Management Interfaces"
+
+# ------------------------------------------
+# Bridges
+# ------------------------------------------
+# === MGMT / LocalOOB L2 Port Security Model ===
+# Threat Model:
+# - Untrusted endpoints may be physically connected to MGMT or LocalOOB interfaces
+# - Physical access does not imply trust or authorization
+# - Endpoints may attempt:
+#   * MAC address spoofing to impersonate authorized devices
+#   * ARP probing and broadcast-based network discovery
+#   * Multicast enumeration (LLDP, mDNS, IPv6 ND, etc.)
+#   * Silent Layer-2 scanning and lateral movement
+#
+# Security Controls:
+# (Applied jointly via bridge port hardening and explicit port security rules)
+#
+# - Disable MAC learning (learn=no) to prevent MAC spoofing and CAM (Content Addressable Memory) table poisoning
+# - Drop unknown unicast, unknown multicast and broadcast frames on egress (flood=no) to block L2 scanning and discovery
+# - MGMT floods unknown multicast on a router or AP for its CDP announcements; its egress is default-deny in the bridge filter
+# - Mark ports as untrusted (trusted=no) to ensure no bridge-level security bypass is possible
+#
+# - Explicitly whitelist authorized MAC addresses per port using static bridge host entries
+# - Enforce ingress MAC filtering using bridge firewall rules; LocalOOB also requires the LocalOOB admin address
+# - Apply a default-deny policy by dropping everything else: MGMT in both directions, LocalOOB on ingress
+# - MGMT exception on a router or AP: CDP announcements, never IP or ARP between devices
+#
+# Outcome:
+# - Only explicitly authorized devices can communicate on MGMT and LocalOOB ports
+# - Devices on MGMT cannot reach each other, also inside the same L2 segment
+# - Unauthorized access, MAC spoofing, and Layer-2 discovery are deterministically blocked
+# - Bridge is used strictly as an L2 enforcement boundary, not as a trust domain
+# ------------------------------------------
+
+# MGMT
+# ------------------------------------------
+/interface/bridge/add name={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} protocol-mode=none arp=reply-only comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['mgmt']['comment']) }}"
+/interface/bridge/port/add bridge={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} hw=no learn=no unknown-unicast-flood=no unknown-multicast-flood={{ 'yes' if routeros_bootstrap_device_mode != 'switch' else 'no' }} broadcast-flood=no trusted=no
+/interface/list/member/add list={{ __routeros_bootstrap_admin_iface_list }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }}
+/interface/bridge/host/add bridge={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }} disabled=no
+/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} src-mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }}/FF:FF:FF:FF:FF:FF
+{% if routeros_bootstrap_device_mode != 'switch' %}
+/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-protocol=length dst-mac-address={{ __routeros_bootstrap_cdp_mac_addr }}/FF:FF:FF:FF:FF:FF comment="Cisco Discovery Protocol (CDP)"
+{% endif %}
+/interface/bridge/filter/add action=drop chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }}
+/interface/bridge/filter/add action=accept chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} dst-mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }}/FF:FF:FF:FF:FF:FF
+{% if routeros_bootstrap_device_mode != 'switch' %}
+/interface/bridge/filter/add action=accept chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-protocol=length dst-mac-address={{ __routeros_bootstrap_cdp_mac_addr }}/FF:FF:FF:FF:FF:FF comment="Cisco Discovery Protocol (CDP)"
+{% endif %}
+/interface/bridge/filter/add action=drop chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }}
+/ip/arp/add address={{ routeros_bootstrap_bastion_host_ip }} mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} published=no comment="{{ ros_escape(routeros_bootstrap_bastion_host_comment) }}"
+/ip/address/add address={{ __routeros_bootstrap_admin_interfaces['mgmt']['ip'] }}{{ __routeros_bootstrap_admin_interfaces['mgmt']['netmask'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['mgmt']['comment']) }}"
+
+# ------------------------------------------
+# LocalOOB
+# ------------------------------------------
+# Restriction already takes place at L2 filtering (MAC and admin address together). ARP is ok to be enabled
+/interface/bridge/add name={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }} protocol-mode=none arp=enabled comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['localoob']['comment']) }}"
+/interface/bridge/port/add bridge={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['localoob']['nic_name'] }} hw=no learn=no unknown-unicast-flood=no unknown-multicast-flood=no broadcast-flood=no trusted=no
+/interface/list/member/add list={{ __routeros_bootstrap_admin_iface_list }} interface={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }}
+
+{% for allowed_mac in __routeros_bootstrap_admin_interfaces['localoob']['allowed_mac_addrs'] %}
+/interface/bridge/host/add bridge={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['localoob']['nic_name'] }} mac-address={{ allowed_mac | upper }} disabled=no
+/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['localoob']['nic_name'] }} src-mac-address={{ allowed_mac | upper }}/FF:FF:FF:FF:FF:FF mac-protocol=ip src-address={{ routeros_bootstrap_localoob_admin_ip }}/32
+/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['localoob']['nic_name'] }} src-mac-address={{ allowed_mac | upper }}/FF:FF:FF:FF:FF:FF mac-protocol=arp arp-src-address={{ routeros_bootstrap_localoob_admin_ip }}/32
+{% endfor %}
+
+/interface/bridge/filter/add action=drop chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['localoob']['nic_name'] }}
+
+/ip/address/add address={{ __routeros_bootstrap_admin_interfaces['localoob']['ip'] }}{{ __routeros_bootstrap_admin_interfaces['localoob']['netmask'] }} interface={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }} comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['localoob']['comment']) }}"
+
+# ------------------------------------------
+# Administration services
+# ------------------------------------------
+/certificate/add name="{{ __routeros_bootstrap_ca_crt['name'] }}" common-name="Bootstrap CA" key-size={{ __routeros_bootstrap_crts_key_size }} key-usage=key-cert-sign,crl-sign trusted=yes
+/certificate/sign {{ __routeros_bootstrap_ca_crt['name'] }}
+/certificate/add name="{{ __routeros_bootstrap_crt['name'] }}" common-name="{{ __routeros_bootstrap_admin_interfaces['mgmt']['ip'] }}" organization="Hellsing Organization" subject-alt-name=IP:{{ __routeros_bootstrap_admin_interfaces['mgmt']['ip'] }} days-valid=90 key-size={{ __routeros_bootstrap_crts_key_size }} key-usage=tls-server trusted=yes
+/certificate/sign ca={{ __routeros_bootstrap_ca_crt['name'] }} {{ __routeros_bootstrap_crt['name'] }}
+
+# Disable insecure services
+/ip/service/set telnet,ftp,www,www-ssl,api disabled=yes
+
+# Enable API SSL
+/ip/service/set api-ssl certificate={{ __routeros_bootstrap_crt['name'] }} port={{ routeros_bootstrap_api_ssl_port }} tls-version={{ __routeros_bootstrap_tls_version }} address={{ __routeros_bootstrap_service_allowed_addresses }} disabled=no
+:log info "[+] API SSL enabled on port {{ routeros_bootstrap_api_ssl_port }}"
+
+# Enable SSH
+/ip/ssh/set password-authentication=no strong-crypto=yes forwarding-enabled=no host-key-size={{ __routeros_bootstrap_ssh_host_key_size }} host-key-type={{ __routeros_bootstrap_ssh_host_key_type }} ciphers={{ __routeros_bootstrap_ssh_ciphers }}
+/ip/ssh/regenerate-host-key
+/ip/service/set ssh port={{ routeros_bootstrap_ssh_port }} address={{ __routeros_bootstrap_service_allowed_addresses }} disabled=no
+
+# Enable WinBox & Disable MAC server globally
+/tool/mac-server/set allowed-interface-list=none
+/tool/mac-server/mac-winbox/set allowed-interface-list={{ __routeros_bootstrap_admin_iface_list }}
+/tool/mac-server/ping/set enabled=no
+
+/ip/service/set winbox port={{ routeros_bootstrap_winbox_port }} address={{ __routeros_bootstrap_service_allowed_addresses }} disabled=no
+
+# Neighbor discovery, bandwidth test server, IPv6 and NAT helpers (ALGs)
+/ip/neighbor/discovery-settings/set discover-interface-list={{ __routeros_bootstrap_admin_iface_list }} mode=rx-only lldp-med=no
+/tool/bandwidth-server/set enabled=no
+/ipv6/settings/set disable-ipv6=yes
+/ip/firewall/service-port/set ftp,tftp,irc,h323,sip,pptp,rtsp disabled=yes
+
+# ------------------------------------------
+# DNS
+# ------------------------------------------
+{% for static_dns in routeros_bootstrap_static_dns %}
+/ip/dns/static/add name="{{ ros_escape(static_dns['name']) }}" address={{ static_dns['address'] }} comment="{{ ros_escape(static_dns['comment']) }}"
+{% endfor %}
+
+# ------------------------------------------
+# L3 baseline (replaced by the Firewall Ansible Role on a router, permanent on switches and APs)
+# ------------------------------------------
+/ip/firewall/filter/add chain=input action=accept connection-state=established,related comment="Bootstrap baseline: accept established,related"
+/ip/firewall/filter/add chain=input action=accept in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} src-address={{ routeros_bootstrap_bastion_host_ip }} dst-address={{ __routeros_bootstrap_admin_interfaces['mgmt']['ip'] }} comment="Bootstrap baseline: accept bastion host on MGMT"
+/ip/firewall/filter/add chain=input action=accept in-interface={{ __routeros_bootstrap_admin_interfaces['localoob']['bridge_name'] }} src-address={{ routeros_bootstrap_localoob_admin_ip }} dst-address={{ __routeros_bootstrap_admin_interfaces['localoob']['ip'] }} comment="Bootstrap baseline: accept admin machine on LocalOOB"
+/ip/firewall/filter/add chain=input action=drop comment="Bootstrap baseline: drop input"
+/ip/firewall/filter/add chain=forward action=drop comment="Bootstrap baseline: drop forward"
+
+# ------------------------------------------
+# User Settings
+# ------------------------------------------
+/user/settings/set minimum-password-length={{ __routeros_bootstrap_min_password_length }} minimum-categories={{ __routeros_bootstrap_min_password_categories }}
+
+# ------------------------------------------
+# Admin user
+# ------------------------------------------
+/user/add name={{ routeros_bootstrap_local_admin_user }} group=full password="{{ ros_escape(routeros_bootstrap_local_admin_password) }}" comment="Local Admin user"
+/file/print file={{ routeros_bootstrap_local_admin_ssh_pubkey_temp_file }}
+:delay 2
+/file/set {{ routeros_bootstrap_local_admin_ssh_pubkey_temp_file }}.txt contents="{{ ros_escape(routeros_bootstrap_local_admin_ssh_pubkey) }}"
+:delay 1
+/user/ssh-keys/import user={{ routeros_bootstrap_local_admin_user }} public-key-file={{ routeros_bootstrap_local_admin_ssh_pubkey_temp_file }}.txt
+
+# ------------------------------------------
+# Service User Automation
+# ------------------------------------------
+/user/group/add name={{ routeros_bootstrap_svc_automation_user }} policy=api,read,write
+/user/add name={{ routeros_bootstrap_svc_automation_user }} group={{ routeros_bootstrap_svc_automation_user }} password="{{ ros_escape(routeros_bootstrap_svc_automation_password) }}" address={{ routeros_bootstrap_svc_automation_allowed_address }} comment="Automation service user"
+
+# ------------------------------------------
+# Finish
+# ------------------------------------------
+/user/remove {{ __routeros_bootstrap_default_admin }}
+/console/clear-history
+
+# Self-cleanup
+/file/remove [find name="{{ __routeros_bootstrap_script_filename }}"]
+
+:log info "[+] Bootstrap finished"
+{# eof #}

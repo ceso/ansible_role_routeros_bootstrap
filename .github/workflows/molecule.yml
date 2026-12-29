@@ -1,0 +1,105 @@
+---
+# .github/workflows/molecule.yml
+
+name: Molecule
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  # * The repository is the role: its parent directory is where Ansible finds it by name
+  ANSIBLE_ROLES_PATH: ${{ github.workspace }}/..
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      # * v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # * v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          pip install --requirement molecule/requirements.txt
+          ansible-galaxy collection install --requirements-file requirements.yml
+          ansible-galaxy collection install --requirements-file molecule/requirements.yml
+      - name: Run ansible-lint
+        run: ansible-lint
+      - name: Check syntax
+        run: molecule syntax --all
+
+  molecule:
+    name: Molecule
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      # * v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # * v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          pip install --requirement molecule/requirements.txt
+          ansible-galaxy collection install --requirements-file requirements.yml
+          ansible-galaxy collection install --requirements-file molecule/requirements.yml
+      - name: Run every scenario
+        run: molecule test --all
+
+  # * Commit messages decide the next version: "feature!:" or "BREAKING CHANGE:" is major, "feature:" is feature, anything else is minor
+  release:
+    name: Release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: [lint, molecule]
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    concurrency:
+      group: release
+    permissions:
+      contents: write
+    steps:
+      # * v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git tag --contains HEAD --list 'v*.*.*')" ]; then
+            echo "This commit is already released"
+            exit 0
+          fi
+          last="$(git tag --merged HEAD --list 'v*.*.*' --sort=-version:refname | sed -n 1p)"
+          if [ -z "$last" ]; then
+            next="v0.1.0"
+          else
+            messages="$(git log --format=%B "$last"..HEAD)"
+            IFS=. read -r major feature minor <<< "${last#v}"
+            if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE:' <<< "$messages"; then
+              next="v$((major + 1)).0.0"
+            elif grep -qE '^feature(\([^)]*\))?:' <<< "$messages"; then
+              next="v$major.$((feature + 1)).0"
+            else
+              next="v$major.$feature.$((minor + 1))"
+            fi
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag --annotate "$next" --message "$next"
+          git push origin "$next"
+          gh release create "$next" --verify-tag --title "$next" --generate-notes
+
+# eof

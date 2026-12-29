@@ -1,0 +1,94 @@
+---
+# roles/ansible_role_routeros_bootstrap/defaults/main.yml
+
+# Admin interfaces
+# @var routeros_bootstrap_mgmt_nic_name:description: Port of MGMT, the isolated physical management interface
+routeros_bootstrap_mgmt_nic_name: "ether8"
+# @var routeros_bootstrap_mgmt_ip:description: Address of the device on the management network
+routeros_bootstrap_mgmt_ip: "192.168.3.2"
+# @var routeros_bootstrap_mgmt_netmask:description: Prefix length of the management address, with the slash
+routeros_bootstrap_mgmt_netmask: "/24"
+# @var routeros_bootstrap_localoob_nic_name:description: Port of LocalOOB, the local break-glass access
+routeros_bootstrap_localoob_nic_name: "ether7"
+# @var routeros_bootstrap_localoob_ip:description: Address of the device on LocalOOB, in a `/30`
+routeros_bootstrap_localoob_ip: "192.168.4.1"
+# @var routeros_bootstrap_localoob_admin_ip:description: The other address of the LocalOOB `/30`, for the computer plugged in
+routeros_bootstrap_localoob_admin_ip: "192.168.4.2"
+# @var routeros_bootstrap_localoob_allowed_mac_addrs:description: MAC addresses of the computers allowed on LocalOOB
+routeros_bootstrap_localoob_allowed_mac_addrs:
+  - "1A:2B:3C:4D:5E:6F"
+
+# Bastion host
+# @var routeros_bootstrap_bastion_host_ip:description: IPv4 address of the bastion host
+routeros_bootstrap_bastion_host_ip: "192.168.3.1"
+# @var routeros_bootstrap_bastion_host_mac_addr:description: MAC address of the bastion host
+routeros_bootstrap_bastion_host_mac_addr: "4A:5B:6C:7D:8E:9F"
+# @var routeros_bootstrap_bastion_host_comment:description: Comment of the bastion host on the device
+routeros_bootstrap_bastion_host_comment: "Goku"
+
+# Admin users
+# @var routeros_bootstrap_default_admin_password:description: >
+# Current password of the factory user `admin`, required. Comes from the secrets manager
+# @end
+routeros_bootstrap_default_admin_password: ""
+# @var routeros_bootstrap_local_admin_user:description: Your admin user, required
+routeros_bootstrap_local_admin_user: ""
+# @var routeros_bootstrap_local_admin_password:description: Password of the admin user, required. Comes from the secrets manager
+routeros_bootstrap_local_admin_password: ""
+# @var routeros_bootstrap_local_admin_ssh_pubkey:description: SSH public key of the admin user, required. Comes from the secrets manager
+routeros_bootstrap_local_admin_ssh_pubkey: ""
+# @var routeros_bootstrap_local_admin_ssh_private_key_file:description: >
+# File with the SSH private key of the admin user, on the machine that runs Ansible. Only an `ap` uses it
+# Empty uses the SSH agent or the default keys in `~/.ssh`
+# @end
+routeros_bootstrap_local_admin_ssh_private_key_file: ""
+# @var routeros_bootstrap_local_admin_ssh_pubkey_temp_file:description: File name on the device while the SSH key is imported
+routeros_bootstrap_local_admin_ssh_pubkey_temp_file: "{{ routeros_bootstrap_local_admin_user }}"
+
+# Service user
+# @var routeros_bootstrap_svc_automation_user:description: API user for Ansible, required, not `full`, `read` or `write`
+routeros_bootstrap_svc_automation_user: ""
+# @var routeros_bootstrap_svc_automation_password:description: Password of the API user, required. Comes from the secrets manager
+routeros_bootstrap_svc_automation_password: ""
+# @var routeros_bootstrap_svc_automation_allowed_address:description: Comma-separated addresses the API user may connect from
+routeros_bootstrap_svc_automation_allowed_address: "{{ routeros_bootstrap_bastion_host_ip }},{{ routeros_bootstrap_localoob_admin_ip }}"
+
+# Template configuration
+# @var routeros_bootstrap_rendered_scripts_path:description: Local folder for the rendered script
+routeros_bootstrap_rendered_scripts_path: "./rendered_scripts"
+# @var routeros_bootstrap_script_suffix:description: End of the script name, after the inventory hostname
+routeros_bootstrap_script_suffix: "_bootstrap.rsc"
+
+# Service ports
+# @var routeros_bootstrap_ssh_port:description: SSH port
+routeros_bootstrap_ssh_port: 22
+# @var routeros_bootstrap_winbox_port:description: WinBox port
+routeros_bootstrap_winbox_port: 8291
+# @var routeros_bootstrap_api_ssl_port:description: API port (TLS)
+routeros_bootstrap_api_ssl_port: 8729
+
+# DNS
+# @var routeros_bootstrap_static_dns:description: >
+# Static DNS entries created at day 0, each with `name`, `address` (IPv4) and `comment`
+# E.g. the upstream resolver, so the router can resolve it before any DNS server is set
+# @end
+routeros_bootstrap_static_dns: []
+
+# Wifi settings
+# @var routeros_bootstrap_device_mode:description: >
+# `router`, `switch` or `ap`
+# An `ap` gets its Wi-Fi driver package, a `router` and an `ap` exchange CDP announcements on MGMT
+# @end
+routeros_bootstrap_device_mode: "router"
+# @var routeros_bootstrap_configure_wifi:description: >
+# New Wi-Fi stack (`wifi-qcom*` package), for an access point that supports it
+# At least one of this and `routeros_bootstrap_configure_legacy_wifi` is `true`
+# @end
+routeros_bootstrap_configure_wifi: true
+# @var routeros_bootstrap_configure_legacy_wifi:description: >
+# Legacy Wi-Fi stack (`wireless` package), used when the new one is off or not supported
+# At least one of this and `routeros_bootstrap_configure_wifi` is `true`
+# @end
+routeros_bootstrap_configure_legacy_wifi: true
+
+# eof

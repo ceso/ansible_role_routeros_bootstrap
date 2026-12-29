@@ -1,0 +1,39 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/wifi/converge.yml
+
+# * The test router has another architecture than an access point: the test sets one to choose the package and installs
+# * the wireless package of the test router, which has no architecture in its name
+- name: Converge
+  hosts: routeros
+  gather_facts: false
+  tasks:
+    - name: converge | Install the package with the new Wi-Fi stack off
+      ansible.builtin.include_role:
+        name: ansible_role_routeros_bootstrap
+        tasks_from: wifi_firmware.yml
+      vars:
+        routeros_bootstrap_localoob_ip: "127.0.0.1"
+        routeros_bootstrap_configure_wifi: false
+        __routeros_bootstrap_wifi_architecture: "arm64"
+        __routeros_bootstrap_wifi_npk: "wireless-{{ __routeros_bootstrap_wifi_version }}.npk"
+
+    - name: converge | Read installed packages
+      community.routeros.api:
+        hostname: "{{ routeros_api_mgmt['hostname'] }}"
+        port: "{{ routeros_api_mgmt['port'] }}"
+        username: "{{ routeros_api_mgmt['username'] }}"
+        password: "{{ routeros_api_mgmt['password'] }}"
+        tls: true
+        validate_certs: false
+        path: system package
+        query: name
+      register: __molecule_package_result
+
+    - name: converge | Check the legacy package is installed
+      ansible.builtin.assert:
+        that:
+          - __routeros_bootstrap_wifi_package == 'wireless'
+          - __routeros_bootstrap_wifi_accepted == ['wireless']
+          - "'wireless' in __molecule_package_result['msg'] | map(attribute='name')"
+
+# eof

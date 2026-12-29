@@ -1,0 +1,10 @@
+---
+# roles/ansible_role_routeros_bootstrap/molecule/requirements.yml
+
+collections:
+  # * containers.podman 1.21.2
+  - name: https://github.com/containers/ansible-podman-collections.git
+    type: git
+    version: ce4ffb26664ff016927abe6e1afa2f7aa1957d2d
+
+# eof

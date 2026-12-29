@@ -1,0 +1,60 @@
+---
+# roles/ansible_role_routeros_bootstrap/tasks/device_reset.yml
+
+- name: device_reset | Upload bootstrap script and reset device
+  block:
+    - name: device_reset | Upload rendered bootstrap script to device
+      ansible.netcommon.net_put:
+        src: "{{ routeros_bootstrap_rendered_scripts_path }}/{{ __routeros_bootstrap_script_filename }}"
+        dest: "{{ __routeros_bootstrap_script_filename }}"
+        protocol: sftp
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_network_os: community.routeros.routeros
+        ansible_host: "{{ __routeros_bootstrap_default_ip }}"
+        ansible_user: "{{ __routeros_bootstrap_default_admin }}"
+        ansible_password: "{{ routeros_bootstrap_default_admin_password }}"
+        ansible_paramiko_pty: true
+        ansible_host_key_checking: false
+        ansible_paramiko_host_key_checking: false
+        ansible_paramiko_host_key_auto_add: true
+      no_log: true
+
+    # * The device drops the API connection while resetting, only a failed login is an error
+    - name: device_reset | Reset MikroTik device with bootstrap script
+      community.routeros.api:
+        hostname: "{{ __routeros_bootstrap_default_ip }}"
+        username: "{{ __routeros_bootstrap_default_admin }}"
+        password: "{{ routeros_bootstrap_default_admin_password }}"
+        tls: false
+        timeout: 30
+        path: system
+        cmd: "reset-configuration no-defaults=yes skip-backup=yes run-after-reset={{ __routeros_bootstrap_script_filename }}"
+      delegate_to: localhost
+      register: __routeros_bootstrap_reset_result
+      failed_when: __routeros_bootstrap_reset_result['msg'] | default('') | string is search('Error while connecting')
+      ignore_unreachable: true
+      no_log: true
+
+    - name: device_reset | Show reset command result
+      ansible.builtin.debug:
+        var: __routeros_bootstrap_reset_result['msg']
+
+    # * Over LocalOOB, like everything after the reset
+    - name: device_reset | Wait for device to come back up after reset
+      ansible.builtin.wait_for:
+        host: "{{ __routeros_bootstrap_admin_interfaces['localoob']['ip'] }}"
+        port: "{{ routeros_bootstrap_api_ssl_port }}"
+        delay: 15
+        timeout: 300
+        state: started
+      delegate_to: localhost
+
+  always:
+    - name: device_reset | Delete local rendered bootstrap script
+      ansible.builtin.file:
+        path: "{{ routeros_bootstrap_rendered_scripts_path }}/{{ __routeros_bootstrap_script_filename }}"
+        state: absent
+      delegate_to: localhost
+
+# eof
