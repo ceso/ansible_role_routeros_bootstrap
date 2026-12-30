@@ -30,10 +30,6 @@ __routeros_bootstrap_admin_interfaces:
 # * Services are reachable from the bastion host and the LocalOOB admin machine
 __routeros_bootstrap_service_allowed_addresses: "{{ routeros_bootstrap_bastion_host_ip }}/32,{{ routeros_bootstrap_localoob_admin_ip }}/32"
 
-# MGMT announcements
-# * Destination of the CDP neighbor discovery announcements
-__routeros_bootstrap_cdp_mac_addr: "01:00:0C:CC:CC:CC"
-
 # Algorithms
 __routeros_bootstrap_crts_key_size: "prime256v1"
 __routeros_bootstrap_ssh_host_key_type: "ed25519"

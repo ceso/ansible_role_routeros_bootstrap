@@ -77,7 +77,7 @@ routeros_bootstrap_static_dns: []
 # Wifi settings
 # @var routeros_bootstrap_device_mode:description: >
 # `router`, `switch` or `ap`
-# An `ap` gets its Wi-Fi driver package, a `router` and an `ap` exchange CDP announcements on MGMT
+# An `ap` gets its Wi-Fi driver package
 # @end
 routeros_bootstrap_device_mode: "router"
 # @var routeros_bootstrap_configure_wifi:description: >

@@ -18,13 +18,13 @@
         path: interface bridge filter
       register: __molecule_bridge_filter_result
 
-    - name: verify | Check an AP sends and accepts CDP announcements
+    - name: verify | Check an AP only accepts the MNDP announcements of the others
       ansible.builtin.assert:
         that:
-          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [true, false]
-          - __molecule_bridge_filter_result['msg'] | selectattr('comment', 'defined') | map(attribute='comment') == ['Cisco Discovery Protocol (CDP)', 'Cisco Discovery Protocol (CDP)']
+          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [false, false]
+          - __molecule_bridge_filter_result['msg'] | selectattr('comment', 'defined') | map(attribute='comment') == ['MikroTik Neighbor Discovery Protocol (MNDP)']
           - >-
             __molecule_bridge_filter_result['msg'] | map(attribute='action')
-            == ['accept', 'accept', 'drop', 'accept', 'accept', 'drop', 'accept', 'accept', 'drop']
+            == ['accept', 'accept', 'drop', 'accept', 'drop', 'accept', 'accept', 'drop']
 
 # eof

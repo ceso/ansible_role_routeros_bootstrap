@@ -54,13 +54,12 @@
 #
 # - Disable MAC learning (learn=no) to prevent MAC spoofing and CAM (Content Addressable Memory) table poisoning
 # - Drop unknown unicast, unknown multicast and broadcast frames on egress (flood=no) to block L2 scanning and discovery
-# - MGMT floods unknown multicast on a router or AP for its CDP announcements; its egress is default-deny in the bridge filter
 # - Mark ports as untrusted (trusted=no) to ensure no bridge-level security bypass is possible
 #
 # - Explicitly whitelist authorized MAC addresses per port using static bridge host entries
 # - Enforce ingress MAC filtering using bridge firewall rules; LocalOOB also requires the LocalOOB admin address
 # - Apply a default-deny policy by dropping everything else: MGMT in both directions, LocalOOB on ingress
-# - MGMT exception on a router or AP: CDP announcements, never IP or ARP between devices
+# - MGMT exception: the MNDP announcements of the other devices, never any other traffic between devices
 #
 # Outcome:
 # - Only explicitly authorized devices can communicate on MGMT and LocalOOB ports
@@ -72,18 +71,13 @@
 # MGMT
 # ------------------------------------------
 /interface/bridge/add name={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} protocol-mode=none arp=reply-only comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['mgmt']['comment']) }}"
-/interface/bridge/port/add bridge={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} hw=no learn=no unknown-unicast-flood=no unknown-multicast-flood={{ 'yes' if routeros_bootstrap_device_mode != 'switch' else 'no' }} broadcast-flood=no trusted=no
+/interface/bridge/port/add bridge={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} hw=no learn=no unknown-unicast-flood=no unknown-multicast-flood=no broadcast-flood=no trusted=no
 /interface/list/member/add list={{ __routeros_bootstrap_admin_iface_list }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }}
 /interface/bridge/host/add bridge={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }} disabled=no
 /interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} src-mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }}/FF:FF:FF:FF:FF:FF
-{% if routeros_bootstrap_device_mode != 'switch' %}
-/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-protocol=length dst-mac-address={{ __routeros_bootstrap_cdp_mac_addr }}/FF:FF:FF:FF:FF:FF comment="Cisco Discovery Protocol (CDP)"
-{% endif %}
+/interface/bridge/filter/add action=accept chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-protocol=ip ip-protocol=udp dst-port=5678 dst-mac-address=FF:FF:FF:FF:FF:FF/FF:FF:FF:FF:FF:FF comment="MikroTik Neighbor Discovery Protocol (MNDP)"
 /interface/bridge/filter/add action=drop chain=input in-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }}
 /interface/bridge/filter/add action=accept chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} dst-mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }}/FF:FF:FF:FF:FF:FF
-{% if routeros_bootstrap_device_mode != 'switch' %}
-/interface/bridge/filter/add action=accept chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }} mac-protocol=length dst-mac-address={{ __routeros_bootstrap_cdp_mac_addr }}/FF:FF:FF:FF:FF:FF comment="Cisco Discovery Protocol (CDP)"
-{% endif %}
 /interface/bridge/filter/add action=drop chain=output out-interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['nic_name'] }}
 /ip/arp/add address={{ routeros_bootstrap_bastion_host_ip }} mac-address={{ routeros_bootstrap_bastion_host_mac_addr | upper }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} published=no comment="{{ ros_escape(routeros_bootstrap_bastion_host_comment) }}"
 /ip/address/add address={{ __routeros_bootstrap_admin_interfaces['mgmt']['ip'] }}{{ __routeros_bootstrap_admin_interfaces['mgmt']['netmask'] }} interface={{ __routeros_bootstrap_admin_interfaces['mgmt']['bridge_name'] }} comment="{{ ros_escape(__routeros_bootstrap_admin_interfaces['mgmt']['comment']) }}"

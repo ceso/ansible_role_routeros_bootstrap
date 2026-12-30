@@ -147,8 +147,7 @@
           - __molecule_bridge_ports_result['result'] | map(attribute='trusted') == [false, false]
           - __molecule_bridge_ports_result['result'] | map(attribute='broadcast-flood') == [false, false]
           - __molecule_bridge_ports_result['result'] | map(attribute='unknown-unicast-flood') == [false, false]
-          # * A router sends its CDP announcements to MGMT
-          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [true, false]
+          - __molecule_bridge_ports_result['result'] | map(attribute='unknown-multicast-flood') == [false, false]
 
     - name: verify | Read bridge filter
       community.routeros.api:
@@ -160,10 +159,10 @@
         that:
           - >-
             __molecule_bridge_filter_result['msg'] | map(attribute='chain')
-            == ['input', 'input', 'input', 'output', 'output', 'output', 'input', 'input', 'input']
+            == ['input', 'input', 'input', 'output', 'output', 'input', 'input', 'input']
           - >-
             __molecule_bridge_filter_result['msg'] | map(attribute='action')
-            == ['accept', 'accept', 'drop', 'accept', 'accept', 'drop', 'accept', 'accept', 'drop']
+            == ['accept', 'accept', 'drop', 'accept', 'drop', 'accept', 'accept', 'drop']
 
     - name: verify | Read addresses
       community.routeros.api:
