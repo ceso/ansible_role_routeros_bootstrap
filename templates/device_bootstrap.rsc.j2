@@ -19,11 +19,12 @@
 #     * Enable:
 #         * API-SSL with a temporary TLS certificate - Needed for the Ansible roles
 #         * SSH
+#         * WinBox
 #     * Disable insecure services (telnet, ftp, www, www-ssl, api) and restrict the remaining ones to the bastion host and LocalOOB
 #     * Apply basic port security on all administration interfaces
 #     * Disable NAT helpers (ALGs), the bandwidth server, IPv6 and LLDP-MED
 #     * Create the static DNS entries (routeros_bootstrap_static_dns)
-#     * Apply a temporary L3 baseline firewall (replaced by the Firewall Ansible Role)
+#     * Apply an L3 baseline firewall (replaced by the Firewall Ansible Role on a router, permanent on switches and APs)
 #
 # EXECUTION
 #   Upload this file to the device (e.g., via WinBox, or this ansible role itself), then run the reset command shown in SYNOPSIS to execute it.
@@ -64,7 +65,7 @@
 # Outcome:
 # - Only explicitly authorized devices can communicate on MGMT and LocalOOB ports
 # - Devices on MGMT cannot reach each other, also inside the same L2 segment
-# - Unauthorized access, MAC spoofing, and Layer-2 discovery are deterministically blocked
+# - Unauthorized access, MAC spoofing and Layer-2 discovery are blocked, except the MNDP announcements on MGMT
 # - Bridge is used strictly as an L2 enforcement boundary, not as a trust domain
 # ------------------------------------------
 
@@ -120,7 +121,7 @@
 /ip/ssh/regenerate-host-key
 /ip/service/set ssh port={{ routeros_bootstrap_ssh_port }} address={{ __routeros_bootstrap_service_allowed_addresses }} disabled=no
 
-# Enable WinBox & Disable MAC server globally
+# Enable WinBox, also by MAC on the management interfaces. MAC Telnet and MAC ping are off
 /tool/mac-server/set allowed-interface-list=none
 /tool/mac-server/mac-winbox/set allowed-interface-list={{ __routeros_bootstrap_admin_iface_list }}
 /tool/mac-server/ping/set enabled=no
